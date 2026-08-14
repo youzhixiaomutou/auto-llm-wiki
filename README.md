@@ -1,3 +1,5 @@
+
+
 # Auto LLM Wiki
 
 English | [简体中文](README.zh-CN.md)
@@ -8,7 +10,7 @@ Auto LLM Wiki is an Obsidian plugin for maintaining a Karpathy-style LLM Wiki. I
 
 ## Features
 
-- Scan the configured raw source folder for new or changed Markdown, plain text, CSV/TSV, code, HTML, PDF, image, DOC/DOCX, XLS/XLSX, PPT/PPTX, and RTF files.
+- Scan the configured raw source folder for new or changed Markdown, plain text, CSV/TSV, JSON, code, HTML, PDF, image, DOC/DOCX, XLS/XLSX, PPT/PPTX, and RTF files.
 - Extract text from text-layer PDFs, HTML pages, Office documents, spreadsheets, presentations, and RTF files; fall back to vision OCR for scanned/image-only PDF pages, image-only PPTX slides, and supported image files.
 - Detect changes via file mtime, size, and content hash, scanning changed files concurrently, so unchanged sources are skipped cheaply.
 - Send only new or changed raw files to an OpenAI-compatible chat completions endpoint.
