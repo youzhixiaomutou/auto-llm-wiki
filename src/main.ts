@@ -26,7 +26,8 @@ export default class LLMWikiPlugin extends Plugin implements ChatController {
   private autoIngestTimer?: ReturnType<typeof setTimeout>;
   private autoIngestEventRefs: EventRef[] = [];
   private autoIngestRunning = false;
-  private autoIngestPending = false;
+  // Quiet flag of the coalesced run queued while another was in flight; undefined = none pending.
+  private autoIngestPendingQuiet?: boolean;
   private autoIngestPollTimer?: number;
 
   async onload(): Promise<void> {
@@ -92,6 +93,26 @@ export default class LLMWikiPlugin extends Plugin implements ChatController {
     this.startAutoIngestPolling();
   }
 
+  disableAutoIngestListeners(): void {
+    for (const ref of this.autoIngestEventRefs) this.app.vault.offref(ref);
+    this.autoIngestEventRefs = [];
+    if (this.autoIngestPollTimer !== undefined) {
+      window.clearInterval(this.autoIngestPollTimer);
+      this.autoIngestPollTimer = undefined;
+    }
+    if (this.autoIngestTimer) {
+      clearTimeout(this.autoIngestTimer);
+      this.autoIngestTimer = undefined;
+    }
+    this.autoIngestPendingQuiet = undefined;
+  }
+
+  onunload(): void {
+    // Event refs and the poll interval are cleaned up by registerEvent/registerInterval; the
+    // debounce timeout is not, so clear it here or it would ingest after the plugin unloads.
+    if (this.autoIngestTimer) clearTimeout(this.autoIngestTimer);
+  }
+
   // Vault file events do not fire for raw files changed outside Obsidian (e.g. dragged in,
   // synced, or on filesystems whose change notifications Obsidian misses). Poll on an interval
   // so those changes are picked up without a restart. Scans are cheap when nothing changed.
@@ -120,8 +141,13 @@ export default class LLMWikiPlugin extends Plugin implements ChatController {
   }
 
   private async runAutoIngest(quiet = false): Promise<void> {
+    // Re-check the setting so runs queued before auto-ingest was toggled off (a debounce timer
+    // already scheduled, or a coalesced replay) do not fire after the user disabled it.
+    if (!this.settings.autoIngestEnabled) return;
     if (this.autoIngestRunning) {
-      this.autoIngestPending = true;
+      // Coalesce with any already-pending run; loud (non-quiet) wins so a user-triggered run
+      // absorbed here keeps its notices when it is replayed.
+      this.autoIngestPendingQuiet = (this.autoIngestPendingQuiet ?? true) && quiet;
       return;
     }
     this.autoIngestRunning = true;
@@ -129,9 +155,10 @@ export default class LLMWikiPlugin extends Plugin implements ChatController {
       await this.ingestActiveSource(true, quiet);
     } finally {
       this.autoIngestRunning = false;
-      if (this.autoIngestPending) {
-        this.autoIngestPending = false;
-        await this.runAutoIngest(quiet);
+      if (this.autoIngestPendingQuiet !== undefined) {
+        const pendingQuiet = this.autoIngestPendingQuiet;
+        this.autoIngestPendingQuiet = undefined;
+        await this.runAutoIngest(pendingQuiet);
       }
     }
   }

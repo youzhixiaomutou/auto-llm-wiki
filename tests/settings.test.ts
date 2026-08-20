@@ -94,6 +94,22 @@ test("settings tab saves the auto ingest toggle", async () => {
   expect(saveSettings).toHaveBeenCalledTimes(1);
 });
 
+test("settings tab toggle off detaches auto ingest listeners", async () => {
+  const plugin = new (LLMWikiPlugin as unknown as { new(): LLMWikiPlugin })();
+  const offref = jest.fn();
+  plugin.app = { vault: { on: jest.fn(() => "event"), offref } } as never;
+  jest.spyOn(plugin, "saveSettings").mockResolvedValue();
+  const tab = new LLMWikiSettingTab({} as never, plugin);
+
+  tab.display();
+  const toggles = (tab.containerEl as unknown as { toggles: Toggle[] }).toggles;
+  await toggles[0].onchange!(true);
+  await toggles[0].onchange!(false);
+
+  expect(plugin.settings.autoIngestEnabled).toBe(false);
+  expect(offref).toHaveBeenCalledTimes(2);
+});
+
 type TextInput = { value?: string; onchange?: (value: string) => Promise<void> };
 
 function renderTextInputs(): { plugin: LLMWikiPlugin; inputs: TextInput[] } {
@@ -152,6 +168,27 @@ test("OpenAI connection test reports success for HTTP 2xx", async () => {
   expect(request.method).toBe("POST");
   expect(request.headers.Authorization).toBe("Bearer key");
   expect(notices).toContain("OpenAI connection test succeeded.");
+  expect(button.disabled).toBe(false);
+});
+
+test("OpenAI connection test honors the configured request timeout", async () => {
+  // A request that never resolves: with the old hardcoded 15-minute default this test would hang.
+  jest.spyOn(obsidian, "requestUrl").mockReturnValue(new Promise(() => undefined) as never);
+  const plugin = new (LLMWikiPlugin as unknown as { new(): LLMWikiPlugin })();
+  plugin.settings = {
+    ...plugin.settings,
+    openAIApiUrl: "https://example.test/v1/chat/completions",
+    openAIApiKey: "key",
+    openAIModel: "model",
+    requestTimeoutMs: 50
+  };
+  const tab = new LLMWikiSettingTab({} as never, plugin);
+
+  tab.display();
+  const button = (tab.containerEl as unknown as { buttons: Button[] }).buttons.find((candidate) => candidate.buttonText === "Test OpenAI connection")!;
+  await button.onclick!();
+
+  expect(notices).toContain("OpenAI connection test failed: Request timed out");
   expect(button.disabled).toBe(false);
 });
 

@@ -26,10 +26,73 @@ test("enabling auto ingest registers a polling interval", async () => {
   expect((plugin as unknown as { registeredIntervals: unknown[] }).registeredIntervals.length).toBe(1);
 });
 
+test("disabling auto ingest detaches vault listeners and clears the poll interval", async () => {
+  const plugin = newPlugin();
+  jest.spyOn(plugin, "loadData").mockResolvedValue({ openAIApiKey: "key", autoIngestEnabled: true });
+  jest.spyOn(plugin, "saveData").mockResolvedValue();
+  const offref = jest.fn();
+  const win = (globalThis as unknown as { window: { clearInterval(id: number): void } }).window;
+  const clearIntervalSpy = jest.spyOn(win, "clearInterval");
+  plugin.app = { vault: { on: jest.fn(() => "ref"), offref } } as never;
+
+  await plugin.onload();
+  plugin.settings = { ...plugin.settings, autoIngestEnabled: false };
+  plugin.disableAutoIngestListeners();
+
+  expect(offref).toHaveBeenCalledTimes(2);
+  expect(clearIntervalSpy).toHaveBeenCalledTimes(1);
+
+  // Re-enabling after a disable registers fresh listeners and a fresh poll interval.
+  plugin.settings = { ...plugin.settings, autoIngestEnabled: true };
+  plugin.enableAutoIngestListeners();
+  expect((plugin as unknown as { registeredIntervals: unknown[] }).registeredIntervals.length).toBe(2);
+});
+
+test("runAutoIngest is a no-op once auto ingest is disabled", async () => {
+  const plugin = newPlugin();
+  jest.spyOn(plugin, "loadData").mockResolvedValue({ openAIApiKey: "key", autoIngestEnabled: true });
+  jest.spyOn(plugin, "saveData").mockResolvedValue();
+  plugin.app = { vault: { on: jest.fn(() => "ref"), offref: jest.fn() } } as never;
+  await plugin.onload();
+  const target = plugin as unknown as { ingestActiveSource(autoApply?: boolean, quiet?: boolean): Promise<void> };
+  const ingest = jest.spyOn(target, "ingestActiveSource").mockResolvedValue();
+
+  plugin.settings = { ...plugin.settings, autoIngestEnabled: false };
+  plugin.disableAutoIngestListeners();
+  await (plugin as unknown as { runAutoIngest(quiet?: boolean): Promise<void> }).runAutoIngest(true);
+
+  expect(ingest).not.toHaveBeenCalled();
+});
+
+test("a loud run queued during a quiet run replays loudly", async () => {
+  const plugin = newPlugin();
+  jest.spyOn(plugin, "loadData").mockResolvedValue({ openAIApiKey: "key", autoIngestEnabled: true });
+  jest.spyOn(plugin, "saveData").mockResolvedValue();
+  plugin.app = { vault: { on: jest.fn(() => "ref") } } as never;
+  await plugin.onload();
+
+  const quietFlags: Array<boolean | undefined> = [];
+  let releaseFirst!: () => void;
+  const gate = new Promise<void>((resolve) => { releaseFirst = resolve; });
+  const target = plugin as unknown as { ingestActiveSource(autoApply?: boolean, quiet?: boolean): Promise<void> };
+  jest.spyOn(target, "ingestActiveSource").mockImplementation(async (_autoApply?: boolean, quiet?: boolean) => {
+    quietFlags.push(quiet);
+    if (quietFlags.length === 1) await gate;
+  });
+
+  const run = plugin as unknown as { runAutoIngest(quiet?: boolean): Promise<void> };
+  const first = run.runAutoIngest(true); // poll-triggered quiet run holds the lock
+  await run.runAutoIngest(false); // user-triggered loud run coalesces while the first is in flight
+  releaseFirst();
+  await first;
+
+  expect(quietFlags).toEqual([true, false]);
+});
+
 test("polling stays silent when there are no raw changes", async () => {
   const TFileMock = obsidian.TFile as unknown as { new(path: string): obsidian.TFile };
   const plugin = newPlugin();
-  jest.spyOn(plugin, "loadData").mockResolvedValue({ openAIApiKey: "key", rawFileState: { "raw/a.md": hashContent("hello") } });
+  jest.spyOn(plugin, "loadData").mockResolvedValue({ openAIApiKey: "key", autoIngestEnabled: true, rawFileState: { "raw/a.md": hashContent("hello") } });
   jest.spyOn(plugin, "saveData").mockResolvedValue();
   const requestSpy = jest.spyOn(obsidian, "requestUrl");
   plugin.app = {
@@ -93,7 +156,7 @@ test("polling ingests a file that appears in the vault list without a file event
   const stored = new Map<string, string>([["raw/new.md", "hello"], ["wiki/index.md", "# Index"], ["wiki/log.md", "# Log"]]);
   const created = new Map<string, string>();
   const plugin = newPlugin();
-  jest.spyOn(plugin, "loadData").mockResolvedValue({ openAIApiKey: "key", rawFileState: {} });
+  jest.spyOn(plugin, "loadData").mockResolvedValue({ openAIApiKey: "key", autoIngestEnabled: true, rawFileState: {} });
   jest.spyOn(plugin, "saveData").mockResolvedValue();
   const requestSpy = jest.spyOn(obsidian, "requestUrl").mockResolvedValue({
     status: 200,

@@ -78,7 +78,7 @@ export class LLMWikiSettingTab extends PluginSettingTab {
         button.onClick(async () => {
           button.setDisabled(true);
           try {
-            await new OpenAIProvider().testConnection({
+            await new OpenAIProvider(undefined, { timeoutMs: this.plugin.settings.requestTimeoutMs }).testConnection({
               apiKey: this.plugin.settings.openAIApiKey,
               apiUrl: this.plugin.settings.openAIApiUrl,
               model: this.plugin.settings.openAIModel
@@ -126,6 +126,7 @@ export class LLMWikiSettingTab extends PluginSettingTab {
         toggle.onChange(async (value) => {
           this.plugin.settings = { ...this.plugin.settings, [key]: value };
           if (value) this.plugin.enableAutoIngestListeners();
+          else this.plugin.disableAutoIngestListeners();
           await this.plugin.saveSettings();
         });
       });

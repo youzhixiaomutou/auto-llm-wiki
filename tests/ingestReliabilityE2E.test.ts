@@ -45,7 +45,8 @@ function setup(rawSources: RawSource[], loadData: object) {
         reads.push(file.path);
         return files.get(file.path)?.content ?? "";
       },
-      readBinary: async () => new ArrayBuffer(0)
+      readBinary: async () => new ArrayBuffer(0),
+      on: () => "ref"
     }
   } as never;
   return { plugin, files, reads, savedData };
@@ -161,7 +162,7 @@ test("auto-ingest routes a delete-containing plan to review instead of auto-appl
   } as never);
   const { plugin, files } = setup(
     [{ path: "raw/note.md", content: "hello" }],
-    { openAIApiKey: "key", rawFileState: {} }
+    { openAIApiKey: "key", autoIngestEnabled: true, rawFileState: {} }
   );
   files.set("wiki/orphan.md", { path: "wiki/orphan.md", content: "old" });
 

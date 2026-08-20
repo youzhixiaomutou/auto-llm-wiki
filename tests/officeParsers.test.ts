@@ -131,6 +131,15 @@ test("skips RTF unicode fallback characters", async () => {
     .resolves.toBe("Dash — Quote ’");
 });
 
+test("decodes RTF \\'hh escapes as Windows-1252, not raw code points", async () => {
+  // 0x93/0x94 are curly quotes and 0x96 an en dash in CP1252 (C1 controls in Latin-1);
+  // 0xE9 (é) coincides with Latin-1 and must keep passing through unchanged.
+  const app = { vault: { read: async () => "{\\rtf1\\ansi He said \\'93hi\\'94 \\'96 caf\\'e9}" } };
+
+  await expect(readRawFileWithParser(app as never, { path: "raw/note.rtf" } as never, {}))
+    .resolves.toBe("He said “hi” – café");
+});
+
 test("skips RTF non-text destination groups", async () => {
   const app = { vault: { read: async () => "{\\rtf1{\\fonttbl{\\f0 Arial;}}{\\colortbl;\\red255\\green0\\blue0;}{\\*\\generator Word;}{\\pict\\pngblip abcdef}Visible}" } };
 
