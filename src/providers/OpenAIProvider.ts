@@ -59,14 +59,14 @@ export class OpenAIProvider implements LLMProvider {
   }
 
   private async withTimeout(promise: Promise<HttpResponse>): Promise<HttpResponse> {
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let timer: number | undefined;
     const timeout = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new OpenAIProviderError("timeout", "Request timed out")), this.timeoutMs);
+      timer = window.setTimeout(() => reject(new OpenAIProviderError("timeout", "Request timed out")), this.timeoutMs);
     });
     try {
       return await Promise.race([promise, timeout]);
     } finally {
-      if (timer) clearTimeout(timer);
+      if (timer !== undefined) window.clearTimeout(timer);
     }
   }
 
@@ -183,13 +183,13 @@ export class OpenAIProvider implements LLMProvider {
 function parseOpenAIResponse(text: string): { choices?: Array<{ finish_reason?: string; message?: { content?: string } }> } {
   try {
     return JSON.parse(text) as { choices?: Array<{ finish_reason?: string; message?: { content?: string } }> };
-  } catch (error) {
+  } catch {
     throw new OpenAIProviderError("invalid-json", "Response was not JSON. Check the API URL; it should point to a chat completions endpoint.");
   }
 }
 
 function defaultSleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
 async function defaultHttpClient(request: HttpRequest): Promise<HttpResponse> {

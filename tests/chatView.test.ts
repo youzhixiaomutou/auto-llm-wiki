@@ -209,8 +209,10 @@ test("a reply that lands after the view is closed is dropped", async () => {
 test("Copy writes the reply to the clipboard", async () => {
   jest.useFakeTimers();
   const writeText = jest.fn(async () => undefined);
-  const original = Object.getOwnPropertyDescriptor(globalThis, "navigator");
-  Object.defineProperty(globalThis, "navigator", { value: { clipboard: { writeText } }, configurable: true });
+  // The view reads window.navigator (popout-window compatible), so stub it on the mock window.
+  const win = (globalThis as unknown as { window: { navigator?: unknown } }).window;
+  const originalNavigator = win.navigator;
+  win.navigator = { clipboard: { writeText } };
   try {
     const { content } = await openView(baseController({ answerChat: async () => "the reply" }));
     content.fields[0].value = "q";
@@ -220,8 +222,7 @@ test("Copy writes the reply to the clipboard", async () => {
     expect(writeText).toHaveBeenCalledWith("the reply");
     jest.runOnlyPendingTimers();
   } finally {
-    if (original) Object.defineProperty(globalThis, "navigator", original);
-    else delete (globalThis as { navigator?: unknown }).navigator;
+    win.navigator = originalNavigator;
     jest.useRealTimers();
   }
 });

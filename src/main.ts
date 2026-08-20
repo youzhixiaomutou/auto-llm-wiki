@@ -23,7 +23,7 @@ export default class LLMWikiPlugin extends Plugin implements ChatController {
   // status bar is only reset to idle when the last one finishes (not the first).
   private answerChatInFlight = 0;
   private statusBarItem?: HTMLElement;
-  private autoIngestTimer?: ReturnType<typeof setTimeout>;
+  private autoIngestTimer?: number;
   private autoIngestEventRefs: EventRef[] = [];
   private autoIngestRunning = false;
   // Quiet flag of the coalesced run queued while another was in flight; undefined = none pending.
@@ -100,8 +100,8 @@ export default class LLMWikiPlugin extends Plugin implements ChatController {
       window.clearInterval(this.autoIngestPollTimer);
       this.autoIngestPollTimer = undefined;
     }
-    if (this.autoIngestTimer) {
-      clearTimeout(this.autoIngestTimer);
+    if (this.autoIngestTimer !== undefined) {
+      window.clearTimeout(this.autoIngestTimer);
       this.autoIngestTimer = undefined;
     }
     this.autoIngestPendingQuiet = undefined;
@@ -110,7 +110,7 @@ export default class LLMWikiPlugin extends Plugin implements ChatController {
   onunload(): void {
     // Event refs and the poll interval are cleaned up by registerEvent/registerInterval; the
     // debounce timeout is not, so clear it here or it would ingest after the plugin unloads.
-    if (this.autoIngestTimer) clearTimeout(this.autoIngestTimer);
+    if (this.autoIngestTimer !== undefined) window.clearTimeout(this.autoIngestTimer);
   }
 
   // Vault file events do not fire for raw files changed outside Obsidian (e.g. dragged in,
@@ -134,8 +134,8 @@ export default class LLMWikiPlugin extends Plugin implements ChatController {
   private scheduleAutoIngest(file: TAbstractFile): void {
     if (!(file instanceof TFile)) return;
     if (!findRawFileCandidates([file], this.settings).sourceFiles.includes(file)) return;
-    if (this.autoIngestTimer) clearTimeout(this.autoIngestTimer);
-    this.autoIngestTimer = setTimeout(() => {
+    if (this.autoIngestTimer !== undefined) window.clearTimeout(this.autoIngestTimer);
+    this.autoIngestTimer = window.setTimeout(() => {
       void this.runAutoIngest();
     }, this.settings.autoIngestDebounceMs);
   }
@@ -283,7 +283,7 @@ export default class LLMWikiPlugin extends Plugin implements ChatController {
     const rightLeaf = workspace.getRightLeaf(false);
     if (!rightLeaf) return;
     await rightLeaf.setViewState({ type: CHAT_VIEW_TYPE, active: true });
-    workspace.revealLeaf(rightLeaf);
+    await workspace.revealLeaf(rightLeaf);
   }
 
   hasApiKey(): boolean {

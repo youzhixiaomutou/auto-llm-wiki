@@ -111,8 +111,10 @@ test("deletes an existing wiki file for a delete operation", async () => {
       read: async (file: { path: string }) => store.get(file.path) ?? "",
       create: jest.fn(),
       modify: jest.fn(),
-      delete: async (file: { path: string }) => { deleted.push(file.path); store.delete(file.path); },
       createFolder: async () => undefined
+    },
+    fileManager: {
+      trashFile: async (file: { path: string }) => { deleted.push(file.path); store.delete(file.path); }
     }
   };
 
@@ -138,8 +140,10 @@ test("restores a deleted file when a later operation fails", async () => {
         store.set(path, content);
       },
       modify: async (file: { path: string }, content: string) => { store.set(file.path, content); },
-      delete: async (file: { path: string }) => { store.delete(file.path); },
       createFolder: async () => undefined
+    },
+    fileManager: {
+      trashFile: async (file: { path: string }) => { store.delete(file.path); }
     }
   };
 
@@ -164,9 +168,9 @@ test("pre-validates the plan and writes nothing when a create targets an existin
       read: async (file: { path: string }) => store.get(file.path) ?? "",
       create: async (path: string, content: string) => { created.push(path); store.set(path, content); },
       modify: async () => undefined,
-      delete: async () => undefined,
       createFolder: async () => undefined
-    }
+    },
+    fileManager: { trashFile: async () => undefined }
   };
 
   await expect(applyChangePlan(app as never, {
@@ -188,8 +192,10 @@ test("pre-validates the plan and writes nothing when a delete targets a missing 
       read: async () => "",
       create: jest.fn(),
       modify: jest.fn(),
-      delete: async (file: { path: string }) => { deleted.push(file.path); },
       createFolder: async () => undefined
+    },
+    fileManager: {
+      trashFile: async (file: { path: string }) => { deleted.push(file.path); }
     }
   };
 
@@ -210,9 +216,9 @@ test("pre-validates the plan and rejects a delete and a write on the same path",
       read: async (file: { path: string }) => store.get(file.path) ?? "",
       create: jest.fn(),
       modify: jest.fn(),
-      delete: jest.fn(),
       createFolder: async () => undefined
-    }
+    },
+    fileManager: { trashFile: jest.fn() }
   };
 
   await expect(applyChangePlan(app as never, {
@@ -223,7 +229,7 @@ test("pre-validates the plan and rejects a delete and a write on the same path",
     ]
   })).rejects.toThrow();
 
-  expect(app.vault.delete).not.toHaveBeenCalled();
+  expect(app.fileManager.trashFile).not.toHaveBeenCalled();
   expect(app.vault.modify).not.toHaveBeenCalled();
 });
 
@@ -234,9 +240,9 @@ test("rejects writing to a path occupied by a folder", async () => {
       read: async () => "",
       create: jest.fn(),
       modify: jest.fn(),
-      delete: jest.fn(),
       createFolder: async () => undefined
-    }
+    },
+    fileManager: { trashFile: jest.fn() }
   };
 
   await expect(applyChangePlan(app as never, {
@@ -261,8 +267,10 @@ test("rolls back created and modified files when a later operation fails", async
         store.set(path, content);
       },
       modify: async (file: { path: string }, content: string) => { store.set(file.path, content); },
-      delete: async (file: { path: string }) => { deleted.push(file.path); store.delete(file.path); },
       createFolder: async () => undefined
+    },
+    fileManager: {
+      trashFile: async (file: { path: string }) => { deleted.push(file.path); store.delete(file.path); }
     }
   };
 

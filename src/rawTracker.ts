@@ -17,7 +17,7 @@ export type { ImageOcrProvider, ImageOcrRequest, PdfOcrProvider, PdfOcrRequest }
 
 export async function renderPdfPageToPngDataUrl(page: PdfPage, scale = 2): Promise<string> {
   const viewport = page.getViewport({ scale });
-  const canvas = document.createElement("canvas");
+  const canvas = createEl("canvas");
   canvas.width = viewport.width;
   canvas.height = viewport.height;
   const context = canvas.getContext("2d");
@@ -166,7 +166,7 @@ async function mapWithConcurrency<T, R>(items: T[], limit: number, fn: (item: T,
 
 async function scanRawFile(
   app: App,
-  file: RawCandidateFile,
+  file: TFile,
   state: Record<string, StoredRawFileEntry>,
   onPdfExtract?: (path: string) => void,
   pdfOcrProvider?: PdfOcrProvider,
@@ -191,20 +191,20 @@ async function scanRawFile(
   const matchesRecorded = (hash: string): boolean => !!recorded && hashMatchesRecorded(recorded.hash, hash);
 
   if (isOpenXmlRawPath(file.path)) {
-    const binaryBuffer = await app.vault.readBinary(file as TFile);
+    const binaryBuffer = await app.vault.readBinary(file);
     const hash = await hashOpenXmlContent(binaryBuffer);
     if (matchesRecorded(hash)) return restamp(hash);
-    return changed(await readRawFileContent(app, file as TFile, onPdfExtract, pdfOcrProvider, imageOcrProvider), hash);
+    return changed(await readRawFileContent(app, file, onPdfExtract, pdfOcrProvider, imageOcrProvider), hash);
   }
 
   if (isImageRawPath(file.path) || isPdfRawPath(file.path) || isBinaryOfficeRawPath(file.path)) {
-    const binaryBuffer = await app.vault.readBinary(file as TFile);
+    const binaryBuffer = await app.vault.readBinary(file);
     const hash = hashBinaryContent(binaryBuffer);
     if (matchesRecorded(hash)) return restamp(hash);
-    return changed(await readRawFileContent(app, file as TFile, onPdfExtract, pdfOcrProvider, imageOcrProvider), hash);
+    return changed(await readRawFileContent(app, file, onPdfExtract, pdfOcrProvider, imageOcrProvider), hash);
   }
 
-  const content = await readRawFileContent(app, file as TFile, onPdfExtract, pdfOcrProvider, imageOcrProvider);
+  const content = await readRawFileContent(app, file, onPdfExtract, pdfOcrProvider, imageOcrProvider);
   const hash = hashContent(content);
   return matchesRecorded(hash) ? restamp(hash) : changed(content, hash);
 }
@@ -220,7 +220,7 @@ export async function findChangedRawFiles(
   const rawFiles = findRawFileCandidates(app.vault.getFiles(), settings).sourceFiles;
   // Isolate per-file failures: one corrupt/unreadable file (or a failed OCR call) must not
   // abort the whole scan or discard siblings' results.
-  const outcomes = await mapWithConcurrency<RawCandidateFile, RawFileScanOutcome>(rawFiles, RAW_SCAN_CONCURRENCY, async (file) => {
+  const outcomes = await mapWithConcurrency<TFile, RawFileScanOutcome>(rawFiles, RAW_SCAN_CONCURRENCY, async (file) => {
     try {
       return { path: file.path, scan: await scanRawFile(app, file, state, onPdfExtract, pdfOcrProvider, imageOcrProvider) };
     } catch (error) {

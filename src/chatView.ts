@@ -46,8 +46,8 @@ const INPUT_MAX_HEIGHT_PX = 200;
 const TITLE_MAX_LEN = 48;
 
 function createConversationId(): string {
-  const cryptoObj = (globalThis as { crypto?: { randomUUID?(): string } }).crypto;
-  if (cryptoObj?.randomUUID) return cryptoObj.randomUUID();
+  // Optional chaining guards the bare test DOM, where window.crypto is absent.
+  if (window.crypto?.randomUUID) return window.crypto.randomUUID();
   return `c-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e9).toString(36)}`;
 }
 
@@ -177,9 +177,9 @@ export class ChatView extends ItemView {
 
     const heading = header.createDiv();
     heading.addClass("auto-llm-wiki-chat-heading");
-    this.titleEl = heading.createEl("div");
+    this.titleEl = heading.createDiv();
     this.titleEl.addClass("auto-llm-wiki-chat-title");
-    const subtitle = heading.createEl("div", { text: t("chat.subtitle") });
+    const subtitle = heading.createDiv({ text: t("chat.subtitle") });
     subtitle.addClass("auto-llm-wiki-chat-subtitle");
 
     const newChat = header.createEl("button");
@@ -217,7 +217,7 @@ export class ChatView extends ItemView {
     this.historyRowEls = [];
 
     if (this.conversations.length === 0) {
-      const empty = this.historyEl.createEl("div", { text: t("chat.historyEmpty") });
+      const empty = this.historyEl.createDiv({ text: t("chat.historyEmpty") });
       empty.addClass("auto-llm-wiki-chat-history-empty");
       this.historyRowEls.push(empty);
       return;
@@ -338,12 +338,12 @@ export class ChatView extends ItemView {
     badge.addClass("auto-llm-wiki-chat-empty-icon");
     setIcon(badge, "message-circle");
 
-    const title = empty.createEl("div", { text: t("chat.emptyTitle") });
+    const title = empty.createDiv({ text: t("chat.emptyTitle") });
     title.addClass("auto-llm-wiki-chat-empty-title");
-    const subtitle = empty.createEl("div", { text: t("chat.emptyState") });
+    const subtitle = empty.createDiv({ text: t("chat.emptyState") });
     subtitle.addClass("auto-llm-wiki-chat-empty-subtitle");
 
-    const label = empty.createEl("div", { text: t("chat.suggestionsLabel") });
+    const label = empty.createDiv({ text: t("chat.suggestionsLabel") });
     label.addClass("auto-llm-wiki-chat-suggestions-label");
 
     const suggestions = empty.createDiv();
@@ -380,7 +380,7 @@ export class ChatView extends ItemView {
     main.addClass("auto-llm-wiki-chat-main");
 
     if (message.role === "assistant") {
-      const name = main.createEl("div", { text: t("chat.assistant") });
+      const name = main.createDiv({ text: t("chat.assistant") });
       name.addClass("auto-llm-wiki-chat-name");
     }
 
@@ -516,8 +516,8 @@ export class ChatView extends ItemView {
   }
 
   private async handleCopy(text: string, button: HTMLButtonElement): Promise<void> {
-    const clipboard = (globalThis as { navigator?: { clipboard?: { writeText?(value: string): Promise<void> } } })
-      .navigator?.clipboard;
+    // Optional chaining guards the bare test DOM, where window.navigator is absent.
+    const clipboard = window.navigator?.clipboard;
     if (!clipboard?.writeText) return;
     try {
       await clipboard.writeText(text);
@@ -525,7 +525,7 @@ export class ChatView extends ItemView {
       button.addClass("is-copied");
       button.setAttr("aria-label", t("chat.copied"));
       button.setAttr("title", t("chat.copied"));
-      setTimeout(() => {
+      window.setTimeout(() => {
         if (this.closed) return; // view torn down before the icon reset fired
         setIcon(button, "copy");
         button.removeClass("is-copied");
@@ -616,7 +616,7 @@ export class ChatView extends ItemView {
     // send path be awaited directly in tests.
     this.sendButton.onclick = () => this.handleSend();
 
-    const hint = composer.createEl("div", { text: t("chat.inputHint") });
+    const hint = composer.createDiv({ text: t("chat.inputHint") });
     hint.addClass("auto-llm-wiki-chat-hint");
   }
 
@@ -689,14 +689,14 @@ class RenameConversationModal extends Modal {
     new Setting(this.contentEl).addText((text) => {
       text.setValue(this.initial);
       text.onChange((value) => { this.value = value; });
-      const inputEl = text.inputEl as HTMLInputElement;
+      const inputEl = text.inputEl;
       inputEl.addEventListener?.("keydown", (event: KeyboardEvent) => {
         if (event.key === "Enter") {
           event.preventDefault();
           this.settle(this.value);
         }
       });
-      setTimeout(() => inputEl.focus?.(), 0);
+      window.setTimeout(() => inputEl.focus?.(), 0);
     });
     new Setting(this.contentEl).addButton((button) => {
       button.setButtonText(t("chat.rename"));
@@ -732,7 +732,9 @@ class ConfirmModal extends Modal {
     new Setting(this.contentEl)
       .addButton((button) => {
         button.setButtonText(t("chat.delete"));
-        button.setWarning?.();
+        // setDestructive replaced setWarning in Obsidian 1.13; fall back on older versions.
+        const styled = button as { setDestructive?: () => unknown; setWarning?: () => unknown };
+        (styled.setDestructive ?? styled.setWarning)?.call(button);
         button.onClick(() => this.settle(true));
       })
       .addButton((button) => {

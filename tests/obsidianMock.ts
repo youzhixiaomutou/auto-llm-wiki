@@ -6,7 +6,13 @@ type LocalStorageLike = {
 
 function ensureWindowLocalStorage(): LocalStorageLike {
   const globalWindow = globalThis as {
-    window?: { localStorage?: LocalStorageLike; setInterval?: unknown; clearInterval?: unknown };
+    window?: {
+      localStorage?: LocalStorageLike;
+      setInterval?: unknown;
+      clearInterval?: unknown;
+      setTimeout?: unknown;
+      clearTimeout?: unknown;
+    };
   };
   if (!globalWindow.window) globalWindow.window = {};
   if (!globalWindow.window.localStorage) {
@@ -17,10 +23,26 @@ function ensureWindowLocalStorage(): LocalStorageLike {
       removeItem: (key) => { delete store[key]; }
     };
   }
-  // No-op timer stubs: return a fake id and never actually schedule, so polling intervals
+  // No-op interval stubs: return a fake id and never actually schedule, so polling intervals
   // registered during tests do not leak real timers or keep the process alive.
   if (!globalWindow.window.setInterval) globalWindow.window.setInterval = () => 0;
   if (!globalWindow.window.clearInterval) globalWindow.window.clearInterval = () => undefined;
+  // Timeouts are real: retry/timeout paths depend on them firing (with short test delays).
+  if (!globalWindow.window.setTimeout) {
+    globalWindow.window.setTimeout = (handler: () => void, ms?: number) => setTimeout(handler, ms);
+  }
+  if (!globalWindow.window.clearTimeout) {
+    globalWindow.window.clearTimeout = (id: ReturnType<typeof setTimeout>) => clearTimeout(id);
+  }
+  // Obsidian exposes a global createEl helper; delegate to whatever document stub a test installs.
+  const globalWithCreateEl = globalThis as { createEl?: unknown; document?: { createElement(tag: string): unknown } };
+  if (!globalWithCreateEl.createEl) {
+    globalWithCreateEl.createEl = (tag: string) => {
+      const doc = (globalThis as { document?: { createElement(tag: string): unknown } }).document;
+      if (!doc) throw new Error(`createEl mock: no document stub installed for <${tag}>`);
+      return doc.createElement(tag);
+    };
+  }
   return globalWindow.window.localStorage;
 }
 
@@ -322,8 +344,8 @@ function createMockElement() {
     empty(): void;
     remove(): void;
     createEl(tag?: string, options?: { text?: string; cls?: string }): ReturnType<typeof createMockElement> | MockButton | MockField;
-    createDiv(): ReturnType<typeof createMockElement>;
-    createSpan(): ReturnType<typeof createMockElement>;
+    createDiv(options?: { text?: string; cls?: string }): ReturnType<typeof createMockElement>;
+    createSpan(options?: { text?: string; cls?: string }): ReturnType<typeof createMockElement>;
     setText(text?: string): void;
     addClass(className?: string): void;
     removeClass(className?: string): void;
@@ -400,7 +422,8 @@ function createMockElement() {
       if (options?.cls) child.addClass(options.cls);
       return child;
     },
-    createDiv() {
+    createDiv(options?: { text?: string; cls?: string }) {
+      if (options?.text) element.texts.push(options.text);
       const child = createMockElement();
       child.buttons = element.buttons;
       child.toggles = element.toggles;
@@ -410,9 +433,11 @@ function createMockElement() {
       child.classes = element.classes;
       child.styles = element.styles;
       child.style = element.style;
+      if (options?.cls) child.addClass(options.cls);
       return child;
     },
-    createSpan() {
+    createSpan(options?: { text?: string; cls?: string }) {
+      if (options?.text) element.texts.push(options.text);
       const child = createMockElement();
       child.buttons = element.buttons;
       child.toggles = element.toggles;
@@ -422,6 +447,7 @@ function createMockElement() {
       child.classes = element.classes;
       child.styles = element.styles;
       child.style = element.style;
+      if (options?.cls) child.addClass(options.cls);
       return child;
     },
     setText(text?: string) {

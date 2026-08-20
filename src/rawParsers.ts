@@ -155,7 +155,7 @@ function decodeCommonHtmlEntities(text: string): string {
 
 function normalizeHtmlText(text: string): string {
   return decodeCommonHtmlEntities(text)
-    .replace(/ /g, " ")
+    .replace(/\u00a0/g, " ")
     .replace(/\r\n?/g, "\n")
     .replace(/[\t\f\v ]+/g, " ")
     .split("\n")
@@ -267,7 +267,12 @@ function isXlsxRawPath(path: string): boolean {
 }
 
 function formatXlsxCell(cell: unknown): string {
-  return cell == null ? "" : String(cell);
+  if (cell == null) return "";
+  if (typeof cell === "string") return cell;
+  if (typeof cell === "number" || typeof cell === "boolean" || typeof cell === "bigint") return String(cell);
+  if (cell instanceof Date) return cell.toISOString();
+  // Anything else would stringify as "[object Object]"; JSON keeps its content readable.
+  return JSON.stringify(cell) ?? "";
 }
 
 function hasXlsxCellText(rows: unknown[][]): boolean {
@@ -285,7 +290,7 @@ const xlsxParser: RawParser = {
     let hasCellText = false;
     const text = workbook.SheetNames.map((sheetName) => {
       const sheet = workbook.Sheets[sheetName];
-      const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, blankrows: false }) as unknown[][];
+      const rows = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, blankrows: false });
       hasCellText = hasCellText || hasXlsxCellText(rows);
       return [`# Sheet: ${sheetName}`, ...rows.map((row) => row.map(formatXlsxCell).join("\t"))].join("\n");
     }).join("\n\n");
